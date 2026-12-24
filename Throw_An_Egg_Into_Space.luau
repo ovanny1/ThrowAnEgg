@@ -3,7 +3,7 @@
 	UI: Fluent Revamped (https://github.com/ActualMasterOogway/Fluent-Renewed)
 --]]
 
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 local RAW_URL = "https://raw.githubusercontent.com/ovanny1/ThrowAnEgg/main/Throw_An_Egg_Into_Space.luau"
 
 local Players = game:GetService("Players")
@@ -75,7 +75,6 @@ local S = {
 	upgradeTrails = false,
 	trailTeleport = true,
 	useSuperLucky = false,
-	luckyEvents = { "Meteor" },
 	webhookUrl = "",
 	webhookOdds = 1e9,
 	schedulerOn = false,
@@ -261,29 +260,26 @@ local function shouldStop()
 end
 
 -- ============================================================================
--- Events: Super Lucky (Meteor / Frozen) + Presents (2x Pet Luck popups)
+-- Events: 100x luck (Super Lucky) throws during the Blizzard + Presents (2x Pet Luck popups)
 -- ============================================================================
 
-local function eventActive()
+-- true only while a Blizzard storm is running.
+-- Config.weatherNow returns ("blizzard", true, secondsLeft) during a Blizzard storm.
+local function eventLabel()
 	local kind, active = Config.weatherNow(now())
-	if not active then
-		return nil
-	end
-	if kind == "meteor" then
-		return "Meteor"
-	elseif kind == "blizzard" then
-		return "Frozen"
+	if active then
+		if kind == "blizzard" then
+			return "Blizzard"
+		elseif kind == "meteor" then
+			return "Meteor"
+		end
 	end
 	return nil
 end
 
-local function selected(kind)
-	for _, v in ipairs(S.luckyEvents) do
-		if v == kind then
-			return true
-		end
-	end
-	return false
+local function blizzardActive()
+	local kind, active = Config.weatherNow(now())
+	return kind == "blizzard" and active == true
 end
 
 local function shouldUseLucky()
@@ -294,8 +290,7 @@ local function shouldUseLucky()
 	if not d or (tonumber(d.LuckyThrows) or 0) <= 0 then
 		return false
 	end
-	local ev = eventActive()
-	return ev ~= nil and selected(ev)
+	return blizzardActive()
 end
 
 -- Presents: claim every "2x Pet Luck" gift from the current toss
@@ -2424,37 +2419,10 @@ Tabs.Extras:AddButton({
 
 Tabs.Events:AddToggle(Tabs.Events, {
 	Title = "Auto Use SUPER LUCKY Egg",
-	Description = "Uses a saved Super Lucky throw only while a selected event is active",
+	Description = "Uses a saved 100x luck (Super Lucky) throw only while the Blizzard event is active",
 	Default = S.useSuperLucky,
 	Callback = function(v)
 		S.useSuperLucky = v
-	end,
-})
-
-Tabs.Events:AddDropdown(Tabs.Events, {
-	Title = "Events",
-	Description = "Use Super Lucky throws only during these events",
-	Values = { "Meteor", "Frozen" },
-	Multi = true,
-	Default = S.luckyEvents,
-	Callback = function(v)
-		local list = {}
-		if type(v) == "table" then
-			if v[1] ~= nil then
-				for _, name in ipairs(v) do
-					if type(name) == "string" then
-						list[#list + 1] = name
-					end
-				end
-			else
-				for name, on in pairs(v) do
-					if on and type(name) == "string" then
-						list[#list + 1] = name
-					end
-				end
-			end
-		end
-		S.luckyEvents = list
 	end,
 })
 
@@ -2658,7 +2626,7 @@ end
 		skipHatch = "Skip Hatch Animation", antiAfk = "Anti AFK",
 		autoDismiss = "Auto Dismiss AFK Popups", speedOn = "Speed", speedValue = "Walk Speed",
 		flyOn = "Fly", flySpeed = "Fly Speed", noclip = "Noclip", infJump = "Infinite Jump",
-		useSuperLucky = "Auto Use SUPER LUCKY Egg", luckyEvents = "Events",
+		useSuperLucky = "Auto Use SUPER LUCKY Egg",
 		webhookUrl = "Webhook URL", webhookOdds = "Minimum Odds", schedulerOn = "Enable Scheduler",
 	}
 	local RANGES = { speedValue = { 16, 300 }, flySpeed = { 10, 300 } }
@@ -2736,17 +2704,6 @@ end
 				setControl(key, n)
 				S[key] = n
 			end
-		end
-		if type(cfg.luckyEvents) == "table" then
-			local picked, names = {}, {}
-			for _, name in ipairs(cfg.luckyEvents) do
-				if name == "Meteor" or name == "Frozen" then
-					picked[name] = true
-					names[#names + 1] = name
-				end
-			end
-			setControl("luckyEvents", picked)
-			S.luckyEvents = names
 		end
 		for label, odds in pairs(ODDS_OPTIONS) do
 			if odds == cfg.webhookOdds then
@@ -2968,7 +2925,7 @@ task.spawn(function()
 		pcall(function()
 			local d = data()
 			local parts = {}
-			local ev = eventActive()
+			local ev = eventLabel()
 			local mode = schedMode()
 			if mode then
 				local left = math.max(0, SCHED.endsAt - os.clock())
